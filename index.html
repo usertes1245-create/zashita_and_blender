@@ -45,12 +45,19 @@ const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(
 const key=s=>'used_'+s;
 function getUsed(s){try{return JSON.parse(localStorage.getItem(key(s)))||[]}catch(e){return []}}
 function setUsed(s,u){try{localStorage.setItem(key(s),JSON.stringify(u))}catch(e){}}
+const wkey=s=>'wrong_'+s;
+function getWrong(s){try{return JSON.parse(localStorage.getItem(wkey(s)))||[]}catch(e){return []}}
+function setWrong(s,w){try{localStorage.setItem(wkey(s),JSON.stringify(w))}catch(e){}}
+const REVIEW=6; // сколько из 30 вопросов — повторение пройденных
 function pick30(s){
-  const n=DATA[s].length;let used=getUsed(s);
-  let fresh=shuf([...Array(n).keys()].filter(i=>!used.includes(i)));
-  let out=fresh.slice(0,30);
-  if(out.length<30){const rest=shuf([...Array(n).keys()].filter(i=>!out.includes(i)));out=out.concat(rest.slice(0,30-out.length));}
-  return out;
+  const n=DATA[s].length,used=getUsed(s),wrong=getWrong(s).filter(i=>used.includes(i));
+  const fresh=shuf([...Array(n).keys()].filter(i=>!used.includes(i)));
+  // повторение: сначала ошибочные, затем остальные пройденные
+  const pool=shuf(wrong).concat(shuf(used.filter(i=>!wrong.includes(i))));
+  let nr=Math.min(REVIEW,pool.length);
+  if(fresh.length<30-nr)nr=Math.min(pool.length,30-fresh.length);
+  const out=pool.slice(0,nr).concat(fresh.slice(0,30-nr));
+  return shuf(out);
 }
 function home(){
   $.innerHTML=`<h1>Подготовка к экзамену</h1><p class="sub">Выберите предмет и формат теста. Правильный ответ виден сразу после выбора.</p>`+
@@ -58,7 +65,7 @@ function home(){
    return `<div class="subj"><h2>${esc(s)}</h2><small>${n} вопросов в базе. Пройдено: ${n-left}, новых осталось: ${left}</small>
    <div class="row"><button class="pri" data-s="${esc(s)}" data-m="30">30 случайных</button><button data-s="${esc(s)}" data-m="all">Все ${n}</button>${n-left?`<button data-s="${esc(s)}" data-m="used">Пройденные (${n-left})</button><button data-s="${esc(s)}" data-m="reset">Сбросить прогресс</button>`:''}</div></div>`}).join('');
   $.querySelectorAll('button[data-s]').forEach(b=>b.onclick=()=>{const s=b.dataset.s,m=b.dataset.m;
-    if(m==='reset'){if(confirm('Сбросить список пройденных вопросов?')){setUsed(s,[]);home()}return}
+    if(m==='reset'){if(confirm('Сбросить список пройденных вопросов?')){setUsed(s,[]);setWrong(s,[]);home()}return}
     start(s,m==='30'?pick30(s):m==='used'?shuf(getUsed(s)):shuf([...DATA[s].keys()]))});
 }
 function start(s,ids){
@@ -72,7 +79,7 @@ function show(){
   <p class="q">${esc(t.q)}</p>${t.o.map((o,k)=>`<button class="opt" data-k="${k}">${esc(o)}</button>`).join('')}
   <div class="row" style="margin-top:14px"><button class="pri hide" id="nx">${S.i+1<n?'Следующий вопрос':'Завершить тест'}</button><button id="fin">Закончить досрочно</button></div>`;
   const opts=$.querySelectorAll('.opt');
-  opts.forEach(b=>b.onclick=()=>{const k=+b.dataset.k;S.ans[S.i]=k;const u=getUsed(S.s);if(!u.includes(t.id)){u.push(t.id);setUsed(S.s,u)}opts.forEach(x=>x.disabled=true);
+  opts.forEach(b=>b.onclick=()=>{const k=+b.dataset.k;S.ans[S.i]=k;const u=getUsed(S.s);if(!u.includes(t.id)){u.push(t.id);setUsed(S.s,u)}const w=getWrong(S.s),wi=w.indexOf(t.id);if(k!==t.a){if(wi<0){w.push(t.id);setWrong(S.s,w)}}else if(wi>=0){w.splice(wi,1);setWrong(S.s,w)}opts.forEach(x=>x.disabled=true);
     opts[t.a].classList.add('ok');if(k!==t.a)b.classList.add('bad');
     const nx=document.getElementById('nx');nx.classList.remove('hide');nx.focus();});
   document.getElementById('nx').onclick=()=>{S.i+1<n?(S.i++,show()):result()};
